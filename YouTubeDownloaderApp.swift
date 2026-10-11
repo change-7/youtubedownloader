@@ -1,7 +1,18 @@
 import SwiftUI
 
 @main
+enum ToolkitEntryPoint {
+    static func main() {
+        if CommandLine.arguments.contains("--mcp") {
+            LinkDeckMCPServer().run()
+        } else {
+            YouTubeDownloaderApp.main()
+        }
+    }
+}
+
 struct YouTubeDownloaderApp: App {
+
     @StateObject private var toolManager = ToolManager()
     @AppStorage(SettingsKeys.ytDlpCheckUpdateOnLaunch) private var ytDlpCheckUpdateOnLaunch: Bool = true
 
@@ -20,6 +31,7 @@ struct YouTubeDownloaderApp: App {
         .windowResizability(.contentSize)
     }
 }
+
 
 /*
  테스트 시나리오

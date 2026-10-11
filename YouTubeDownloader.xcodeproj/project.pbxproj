@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		ABCD00000000000000000001 /* LinkDeckMCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABCD00000000000000000002; };
+		ABCD00000000000000000003 /* linkdeck.json in Resources */ = {isa = PBXBuildFile; fileRef = ABCD00000000000000000004; };
 		04A10986B701FDB61B135B1E /* ToolModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC40281F0484EDA299AC0322 /* ToolModels.swift */; };
 		0F3F3C76DBCB2E618F1A7591 /* EditorExportManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 459F2367131B8DAC6E68613A /* EditorExportManager.swift */; };
 		101C985B6B2252200040348D /* EditorRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D24F035AB0A6888BF1E8255 /* EditorRootView.swift */; };
@@ -49,6 +51,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		ABCD00000000000000000002 /* LinkDeckMCPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Managers/LinkDeckMCPServer.swift; sourceTree = SOURCE_ROOT; };
+		ABCD00000000000000000004 /* linkdeck.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = linkdeck.json; sourceTree = SOURCE_ROOT; };
 		05061A0055D3BB13141F6F70 /* DownloadLineHeuristics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadLineHeuristics.swift; sourceTree = "<group>"; };
 		0535271E0206EA6CE16B6C4B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		0D43AB672C19DF5C44660942 /* VideoSimpleToolkitEditor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VideoSimpleToolkitEditor.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -94,6 +98,8 @@
 		4611BE9E353250C027EAD1EC = {
 			isa = PBXGroup;
 			children = (
+				ABCD00000000000000000002 /* LinkDeckMCPServer.swift */,
+				ABCD00000000000000000004 /* linkdeck.json */,
 				0535271E0206EA6CE16B6C4B /* Assets.xcassets */,
 				531F813E843694D71FB0D4D2 /* YouTubeDownloaderApp.swift */,
 				378D84C95EEA4EC1AA78C4EB /* Editor */,
@@ -275,6 +281,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ABCD00000000000000000003 /* linkdeck.json in Resources */,
 				C22E8F54EF663E0C9B5932C1 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -302,6 +309,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ABCD00000000000000000001 /* LinkDeckMCPServer.swift in Sources */,
 				24E2EDFD5CD541089084F8B5 /* CopyButton.swift in Sources */,
 				ACD66C51471CBFB8AF4695B8 /* DownloadLineHeuristics.swift in Sources */,
 				FA3B889CEF2B49A27DE43934 /* DownloadManager.swift in Sources */,

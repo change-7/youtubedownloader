@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "video_toolkit",
+  "name": "Video Simple Toolkit",
+  "transport": "mcp_stdio",
+  "arguments": ["--mcp"],
+  "tools": ["start_download", "get_download_status", "cancel_download"]
+}

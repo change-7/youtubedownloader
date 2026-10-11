@@ -15,6 +15,10 @@ xcodebuild \
   -destination "platform=macOS,arch=arm64" \
   build
 
+# Reject an incomplete integration bundle before replacing the release app.
+test -f "${BUILT_APP}/Contents/Resources/linkdeck.json"
+python3 -m json.tool "${BUILT_APP}/Contents/Resources/linkdeck.json" > /dev/null
+
 rm -rf "${OUTPUT_APP}"
 cp -R "${BUILT_APP}" "${OUTPUT_APP}"
 

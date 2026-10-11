@@ -90,7 +90,7 @@ private final class WebVideoDiscoveryModel: NSObject, ObservableObject, WKScript
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         pageTitle = webView.title
-        statusText = "페이지에서 영상을 재생한 뒤 ‘영상 찾기’를 누르세요."
+        statusText = "페이지의 영상 리소스를 자동으로 찾는 중입니다. 찾지 못하면 재생 후 ‘영상 찾기’를 눌러보세요."
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -99,14 +99,20 @@ private final class WebVideoDiscoveryModel: NSObject, ObservableObject, WKScript
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let payload = message.body as? [String: Any],
-              let rawURLs = payload["urls"] as? [String],
+              let rawCandidates = payload["candidates"] as? [[String: Any]],
               let pageURL = payload["pageURL"] as? String,
               let refererURL = WebVideoCandidate.normalizedURL(pageURL)
                 ?? webView?.url?.absoluteString else { return }
 
-        for rawURL in rawURLs {
+        for rawCandidate in rawCandidates {
             guard candidates.count < 20,
+                  let rawURL = rawCandidate["url"] as? String,
                   let url = WebVideoCandidate.normalizedURL(rawURL),
+                  WebVideoResourceHeuristics.isLikelyMediaResource(
+                    url: url,
+                    contentType: rawCandidate["contentType"] as? String,
+                    isMediaElement: rawCandidate["isMediaElement"] as? Bool ?? false
+                  ),
                   seenURLs.insert(url).inserted else { continue }
             candidates.append(WebVideoCandidate(url: url, refererURL: refererURL))
             validate(url: url, refererURL: refererURL)
@@ -170,7 +176,7 @@ private struct WebVideoBrowser: NSViewRepresentable {
         configuration.userContentController.add(model, name: "vstMedia")
         configuration.userContentController.addUserScript(WKUserScript(
             source: Self.discoveryScript,
-            injectionTime: .atDocumentEnd,
+            injectionTime: .atDocumentStart,
             forMainFrameOnly: false
         ))
         let webView = WKWebView(frame: .zero, configuration: configuration)
@@ -186,27 +192,116 @@ private struct WebVideoBrowser: NSViewRepresentable {
     (() => {
       if (window.__vstMediaScanner) return;
       window.__vstMediaScanner = true;
+      const mediaExtensions = /\\.(m3u8|mpd|mp4|m4v|mov|webm|mkv|avi|flv|3gp|ogv)(?:$|[?#])/i;
+      const mediaRoutes = /\\/(m3|hls|dash|manifest|playlist|master|stream)(?:\\/|$)/i;
+      const fragmentRoutes = /\\/(segment|segments|chunk|chunks|fragment|fragments|init|part|parts)(?:\\/|$)/i;
+      const playlistTypes = new Set([
+        'application/vnd.apple.mpegurl', 'application/x-mpegurl',
+        'application/mpegurl', 'application/dash+xml'
+      ]);
+      const seen = new Set();
+      const pending = new Map();
+      let publishScheduled = false;
+
+      const isLikelyMedia = (url, contentType = '') => {
+        const mime = contentType.split(';', 1)[0].trim().toLowerCase();
+        const pathname = new URL(url).pathname;
+        if (fragmentRoutes.test(pathname)) return false;
+        return mediaExtensions.test(url) || mediaRoutes.test(pathname) || playlistTypes.has(mime) ||
+          (mime.startsWith('video/') && mime !== 'video/mp2t' && mime !== 'video/iso.segment');
+      };
+
+      const publish = () => {
+        if (publishScheduled) return;
+        publishScheduled = true;
+        Promise.resolve().then(() => {
+          publishScheduled = false;
+          if (!pending.size) return;
+          const candidates = [...pending.values()];
+          pending.clear();
+          window.webkit?.messageHandlers?.vstMedia?.postMessage({candidates, pageURL: location.href});
+        });
+      };
+
+      const add = (value, contentType = '', isMediaElement = false, force = false) => {
+        if (!value) return;
+        let url;
+        try { url = new URL(value, location.href); } catch (_) { return; }
+        if (!['http:', 'https:'].includes(url.protocol)) return;
+        if (!isMediaElement && !isLikelyMedia(url.href, contentType)) return;
+        if (!force && seen.has(url.href)) return;
+        seen.add(url.href);
+        pending.set(url.href, {url: url.href, contentType, isMediaElement});
+        publish();
+      };
+
+      const scanPage = (force = false) => {
+        document.querySelectorAll('video, audio, source').forEach(node => {
+          add(node.currentSrc, node.type || '', true, force);
+          add(node.src, node.type || '', true, force);
+          add(node.getAttribute('data-src'), node.type || '', true, force);
+        });
+        document.querySelectorAll('meta[property="og:video"],meta[property="og:video:url"]').forEach(node => {
+          add(node.content, '', true, force);
+        });
+        performance.getEntriesByType('resource').forEach(entry => {
+          const mediaElement = entry.initiatorType === 'video' || entry.initiatorType === 'audio';
+          add(entry.name, '', mediaElement, force);
+        });
+      };
+
       window.addEventListener('message', event => {
         if (event.data !== 'VST_SCAN_MEDIA') return;
-        const urls = [];
-        const add = value => {
-          if (!value || value.startsWith('blob:') || value.startsWith('data:')) return;
-          if (/^https?:\\/\\//i.test(value)) { urls.push(value); return; }
-          try { urls.push(new URL(value, location.href).href); } catch (_) {}
-        };
-        document.querySelectorAll('video, audio, source').forEach(node => {
-          add(node.currentSrc); add(node.src); add(node.getAttribute('data-src'));
-        });
-        document.querySelectorAll('meta[property="og:video"],meta[property="og:video:url"]').forEach(node => add(node.content));
-        performance.getEntriesByType('resource').forEach(entry => {
-          if (entry.initiatorType === 'video' || entry.initiatorType === 'audio' ||
-              /\\.(m3u8|mpd|mp4|m4a|webm|mov)(?:[?#]|$)|\\/(m3|hls|dash|manifest|playlist|master|stream)(?:[/?#]|$)/i.test(entry.name)) add(entry.name);
-        });
-        window.webkit.messageHandlers.vstMedia.postMessage({urls: [...new Set(urls)].slice(0, 100), pageURL: location.href});
+        scanPage(true);
         document.querySelectorAll('iframe').forEach(frame => {
           try { frame.contentWindow?.postMessage('VST_SCAN_MEDIA', '*'); } catch (_) {}
         });
       });
+
+      const originalFetch = window.fetch;
+      if (typeof originalFetch === 'function') {
+        window.fetch = function(input, ...options) {
+          const requestedURL = typeof input === 'string' ? input : input?.url;
+          const responsePromise = Reflect.apply(originalFetch, this, [input, ...options]);
+          responsePromise.then(response => {
+            let contentType = '';
+            try { contentType = response.headers.get('content-type') || ''; } catch (_) {}
+            add(response.url || requestedURL, contentType);
+          }).catch(() => {});
+          return responsePromise;
+        };
+      }
+
+      const xhrURLs = new WeakMap();
+      const originalXHROpen = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function(method, url, ...options) {
+        xhrURLs.set(this, String(url));
+        return Reflect.apply(originalXHROpen, this, [method, url, ...options]);
+      };
+      const originalXHRSend = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.send = function(...body) {
+        this.addEventListener('loadend', () => {
+          if (this.status < 200 || this.status >= 300) return;
+          let contentType = '';
+          try { contentType = this.getResponseHeader('content-type') || ''; } catch (_) {}
+          add(this.responseURL || xhrURLs.get(this), contentType);
+        }, {once: true});
+        return Reflect.apply(originalXHRSend, this, body);
+      };
+
+      if (typeof PerformanceObserver === 'function') {
+        try {
+          const observer = new PerformanceObserver(list => {
+            list.getEntries().forEach(entry => {
+              const mediaElement = entry.initiatorType === 'video' || entry.initiatorType === 'audio';
+              add(entry.name, '', mediaElement);
+            });
+          });
+          observer.observe({type: 'resource', buffered: true});
+        } catch (_) {}
+      }
+
+      scanPage();
     })();
     """
 }

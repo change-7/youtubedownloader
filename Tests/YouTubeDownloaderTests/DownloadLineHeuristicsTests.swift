@@ -160,6 +160,33 @@ final class DownloadLineHeuristicsTests: XCTestCase {
         XCTAssertNil(WebVideoCandidate.normalizedURL("https://player.local/stream.m3u8"))
     }
 
+    func testWebVideoResourceHeuristicsRecognizesOpaqueHLSResponse() {
+        XCTAssertTrue(
+            WebVideoResourceHeuristics.isLikelyMediaResource(
+                url: "https://cdn.example.com/resource?id=42&token=abc",
+                contentType: "application/vnd.apple.mpegurl"
+            )
+        )
+    }
+
+    func testWebVideoResourceHeuristicsRejectsOrdinaryJSONRequests() {
+        XCTAssertFalse(
+            WebVideoResourceHeuristics.isLikelyMediaResource(
+                url: "https://site.example.com/api/player?id=42",
+                contentType: "application/json"
+            )
+        )
+    }
+
+    func testWebVideoResourceHeuristicsRecognizesSignedDirectVideoURL() {
+        XCTAssertTrue(
+            WebVideoResourceHeuristics.isLikelyMediaResource(
+                url: "https://cdn.example.com/files/video.mp4?token=a%2Fb",
+                contentType: "application/octet-stream"
+            )
+        )
+    }
+
     func testWebpageQueryMentioningHLSIsNotAnHLSInput() {
         XCTAssertFalse(StreamURLResolver.isHLSURL("https://example.com/watch?next=manifest.m3u8"))
         XCTAssertFalse(StreamURLResolver.isHLSURL("https://example.com/player.html#https://cdn.example.com/a.m3u8"))

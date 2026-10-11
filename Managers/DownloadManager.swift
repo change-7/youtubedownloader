@@ -104,7 +104,8 @@ final class DownloadManager: ObservableObject {
         toolPaths: ToolPaths,
         options: DownloadOptions = .default,
         suggestedFilename: String? = nil,
-        refererURL: String? = nil
+        refererURL: String? = nil,
+        initialOutputSnapshot: Set<URL>? = nil
     ) {
         let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let normalizedURL = StreamURLResolver.normalizedInputURL(from: trimmedURL) else {
@@ -115,7 +116,7 @@ final class DownloadManager: ObservableObject {
 
         guard !isDownloading else { return }
 
-        resetForNewDownload(outputDir: outputDir, toolPaths: toolPaths)
+        resetForNewDownload(outputDir: outputDir, toolPaths: toolPaths, initialOutputSnapshot: initialOutputSnapshot)
         requestedFilename = suggestedFilename ?? ""
         directStreamRefererURL = refererURL
         if options.forceDirectStreamCapture || isLikelyM3U8URL(normalizedURL) {
@@ -326,13 +327,13 @@ final class DownloadManager: ObservableObject {
         }
     }
 
-    private func resetForNewDownload(outputDir: URL, toolPaths: ToolPaths) {
+    private func resetForNewDownload(outputDir: URL, toolPaths: ToolPaths, initialOutputSnapshot: Set<URL>?) {
         didCancel = false
         hasTemporaryArtifacts = false
         aggregatedFailureSignals = DownloadFailureSignals()
         currentRunStartedAt = Date()
         didReuseExistingDownload = false
-        initialOutputFiles = Set(
+        initialOutputFiles = initialOutputSnapshot ?? Set(
             (try? FileManager.default.contentsOfDirectory(
                 at: outputDir,
                 includingPropertiesForKeys: nil
