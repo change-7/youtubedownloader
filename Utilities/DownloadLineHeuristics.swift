@@ -186,3 +186,124 @@ enum DownloadLineHeuristics {
         return String(line[swiftRange]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+
+enum StreamURLResolver {
+    private static let supportedSchemes: Set<String> = [
+        "http", "https", "rtsp", "rtmp", "rtmps", "srt", "udp"
+    ]
+
+    static func normalizedInputURL(from rawValue: String) -> String? {
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        if let hlsURL = hlsURLInFragment(of: trimmed) {
+            return hlsURL
+        }
+
+        guard let components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              supportedSchemes.contains(scheme),
+              components.host != nil else {
+            return nil
+        }
+
+        return trimmed
+    }
+
+    private static func hlsURLInFragment(of rawValue: String) -> String? {
+        guard let hashIndex = rawValue.firstIndex(of: "#") else { return nil }
+
+        let rawFragment = String(rawValue[rawValue.index(after: hashIndex)...])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidates = [rawFragment, rawFragment.removingPercentEncoding]
+
+        return candidates
+            .compactMap { $0 }
+            .first(where: isDirectHTTPHLSURL)
+    }
+
+    private static func isDirectHTTPHLSURL(_ rawValue: String) -> Bool {
+        guard let components = URLComponents(string: rawValue),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              components.host != nil else {
+            return false
+        }
+
+        return components.path.lowercased().hasSuffix(".m3u8")
+    }
+
+    static func isHLSURL(_ rawValue: String) -> Bool {
+        guard let components = URLComponents(string: rawValue) else {
+            return false
+        }
+        return components.path.lowercased().hasSuffix(".m3u8")
+    }
+}
+
+enum WebVideoResourceHeuristics {
+    private static let directVideoExtensions: Set<String> = [
+        "m3u8", "mpd", "mp4", "m4v", "mov", "webm", "mkv", "avi", "flv", "3gp", "ogv"
+    ]
+
+    private static let playlistContentTypes: Set<String> = [
+        "application/vnd.apple.mpegurl",
+        "application/x-mpegurl",
+        "application/mpegurl",
+        "application/dash+xml"
+    ]
+
+    static func isLikelyMediaResource(
+        url: String,
+        contentType: String? = nil,
+        isMediaElement: Bool = false
+    ) -> Bool {
+        guard let components = URLComponents(string: url),
+              let scheme = components.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              components.host != nil else {
+            return false
+        }
+
+        if isMediaElement {
+            return true
+        }
+
+        let path = components.path.lowercased()
+        let pathParts = path.split(separator: "/").map(String.init)
+        let fragmentRouteNames: Set<String> = [
+            "segment", "segments", "chunk", "chunks", "fragment", "fragments", "init", "part", "parts"
+        ]
+        if pathParts.contains(where: fragmentRouteNames.contains) {
+            return false
+        }
+
+        let fileExtension = (path as NSString).pathExtension
+        if directVideoExtensions.contains(fileExtension) {
+            return true
+        }
+
+        let mediaRouteNames: Set<String> = ["m3", "hls", "dash", "manifest", "playlist", "master", "stream"]
+        if pathParts.contains(where: mediaRouteNames.contains) {
+            return true
+        }
+
+        let mimeType = contentType?
+            .split(separator: ";", maxSplits: 1, omittingEmptySubsequences: true)
+            .first?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+
+        if playlistContentTypes.contains(mimeType) {
+            return true
+        }
+
+        if mimeType.hasPrefix("video/"),
+           mimeType != "video/mp2t",
+           mimeType != "video/iso.segment" {
+            return true
+        }
+
+        return false
+    }
+}
